@@ -21,7 +21,8 @@ const migrations = [
   '015-soft-delete-users.sql',
   '016-registration-approval.sql',
   '017-anonymize-deleted-users.sql',
-  '018-automatic-late-return-blocks.sql'
+  '018-automatic-late-return-blocks.sql',
+  '019-notebook-battery-tracking.sql'
 ];
 
 async function migrate() {

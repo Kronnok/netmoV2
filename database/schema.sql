@@ -82,6 +82,7 @@ CREATE TABLE notebooks (
   ubicacion VARCHAR(80) NOT NULL,
   carro_id BIGINT REFERENCES carros(id),
   prestado_a BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  battery_percent SMALLINT CHECK (battery_percent BETWEEN 0 AND 100),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   CHECK ((estado IN ('prestada', 'pendiente_devolucion')) = (prestado_a IS NOT NULL))
 );
@@ -227,6 +228,7 @@ CREATE INDEX tickets_active_idx ON tickets(estado) WHERE estado <> 'resuelto';
 CREATE INDEX ticket_replies_ticket_idx ON ticket_replies(ticket_id, created_at);
 CREATE INDEX late_returns_user_idx ON late_returns(user_id, returned_at DESC);
 CREATE INDEX users_rol_nombre_idx ON users(rol, nombre);
+CREATE INDEX loans_notebook_retirada_at_idx ON loans(notebook_id, retirada_at DESC);
 CREATE INDEX users_eliminado_at_idx ON users(eliminado_at) WHERE eliminado_at IS NOT NULL;
 CREATE INDEX users_estado_registro_idx ON users(estado_registro) WHERE estado_registro <> 'aprobado';
 CREATE INDEX notebooks_carro_estado_idx ON notebooks(carro_id, estado);

@@ -687,7 +687,7 @@
     </div>
     <div class="card inventory-section">
       <div class="card-header">
-        <div><h3>Inventario completo</h3><p>Consultá y actualizá el estado operativo de cada notebook. Las acciones de reservas, préstamos, devoluciones y fallas también actualizan este inventario.</p></div>
+        <div><h3>Inventario completo</h3><p>Consultá y actualizá el estado y la carga de cada notebook. Registrá manualmente su porcentaje de batería: solo se asignan equipos con al menos 50% de carga que no hayan sido retirados en las últimas 2 horas.</p></div>
         <div class="search-bar-wrap inventory-filters">
           <input type="text" id="adminSearchInput" class="search-bar" maxlength="50" placeholder="Buscar por equipo, estado, carro o ubicación" oninput="filterAdminNotebooks()">
           <button type="button" class="btn btn-sm" onclick="document.getElementById('adminSearchInput').value='';filterAdminNotebooks()">Limpiar</button>
@@ -704,7 +704,7 @@
       </div>
       <div class="inventory-table-scroll">
         <table class="inventory-table inventory-table-notebooks">
-          <thead><tr><th>N° de notebook</th><th>Estado</th><th>Ubicación</th><th>En poder de</th><th>Última actualización</th><th>Cambiar estado</th><th>Cambiar carro</th></tr></thead>
+          <thead><tr><th>N° de notebook</th><th>Estado</th><th>Ubicación</th><th>En poder de</th><th>Última actualización</th><th>Carga</th><th>Cambiar estado</th><th>Cambiar carro</th></tr></thead>
           <tbody id="adminInventoryTable"></tbody>
         </table>
       </div>
@@ -779,9 +779,9 @@
     </div>
 
     <div class="card">
-      <div class="card-header"><div><h3>Historial completo de demoras</h3><p>Cada entrega confirmada después de la hora límite queda registrada acá.</p></div></div>
+      <div class="card-header"><div><h3>Historial completo de demoras</h3><p>Cada entrega confirmada después de la hora límite queda registrada acá, junto con el tiempo transcurrido desde su vencimiento.</p></div></div>
       <table>
-        <thead><tr><th>Usuario</th><th>Rol</th><th>Notebook</th><th>Fecha</th></tr></thead>
+        <thead><tr><th>Usuario</th><th>Rol</th><th>Notebook</th><th>Fecha de devolución</th><th>Tiempo de demora</th></tr></thead>
         <tbody id="historialTardanzasTable"></tbody>
       </table>
     </div>

@@ -226,6 +226,20 @@ function formatBusinessDateTime(value, options={}){
   return new Date(value).toLocaleString('es-AR', {timeZone:BUSINESS_TIME_ZONE, ...options});
 }
 
+function formatLateDuration(seconds){
+  const totalSeconds = Number(seconds);
+  if(!Number.isFinite(totalSeconds) || totalSeconds < 0) return 'No disponible';
+  const totalMinutes = Math.ceil(totalSeconds/60);
+  const days = Math.floor(totalMinutes/1440);
+  const hours = Math.floor((totalMinutes%1440)/60);
+  const minutes = totalMinutes%60;
+  const parts = [];
+  if(days) parts.push(`${days} día${days===1?'':'s'}`);
+  if(hours) parts.push(`${hours} h`);
+  if(minutes || parts.length===0) parts.push(`${minutes} min`);
+  return parts.join(' ');
+}
+
 function businessDateParts(value){
   return Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
     timeZone:BUSINESS_TIME_ZONE, year:'numeric', month:'2-digit', day:'2-digit',
@@ -434,7 +448,7 @@ async function cargarEstadoAPI(){
   notebooks = notebooksData.notebooks.map(notebook=>({
     id:notebook.id, estado:notebook.estado, ubicacion:notebook.ubicacion,
     act:notebook.actualizada ? formatBusinessDateTime(notebook.actualizada) : 'Recién',
-    prestadoA:notebook.prestado_a || null, carro_id:notebook.carro_id
+    prestadoA:notebook.prestado_a || null, carro_id:notebook.carro_id, carga:notebook.carga
   }));
   reservas = reservationsData.reservations.map(reserva=>{
     const retiro = businessDateParts(reserva.retiro_at);
@@ -2002,12 +2016,17 @@ function renderAdminInventario(){
       <td>${escapeHtml(nb.ubicacion)}</td>
       <td>${escapeHtml(nb.prestadoA || '—')}</td>
       <td>${escapeHtml(nb.act)}</td>
+      <td><div class="user-email-edit">
+        <input type="number" min="0" max="100" step="1" value="${escapeHtml(nb.carga ?? '')}"
+          data-current-charge="${escapeHtml(nb.carga ?? '')}" aria-label="Carga de ${escapeHtml(nb.id)} en porcentaje">
+        <button type="button" class="btn btn-sm" onclick="guardarCargaNotebook(${escapeHtml(JSON.stringify(nb.id))}, this.previousElementSibling)">Guardar</button>
+      </div></td>
       <td>
         ${renderAdminStateSelect(`Cambiar estado de ${escapeHtml(nb.id)}`, nb.estado, estadosNotebookManuales, 'notebook', nb.id)}
       </td>
       <td>${renderNotebookCarroSelect(nb)}</td>
     </tr>`).join('')
-  : '<tr><td colspan="7"><p class="empty-state">Todavía no hay notebooks en el inventario.</p></td></tr>';
+  : '<tr><td colspan="8"><p class="empty-state">Todavía no hay notebooks en el inventario.</p></td></tr>';
     applyAdminNotebookFilters();
 }
 
@@ -2036,6 +2055,32 @@ async function cambiarCarroNotebook(codigo, select){
   }catch(error){
     select.value = previous;
     select.disabled = false;
+    showToast(error.message, 'warn');
+  }
+}
+
+async function guardarCargaNotebook(codigo, input){
+  const value = input.value.trim();
+  const carga = Number(value);
+  if(value==='' || !Number.isInteger(carga) || carga<0 || carga>100){
+    showToast('La carga debe ser un porcentaje entero entre 0 y 100.', 'warn');
+    return;
+  }
+  if(String(carga)===input.dataset.currentCharge) return;
+  const button = input.nextElementSibling;
+  input.disabled = true;
+  if(button) button.disabled = true;
+  try{
+    await apiRequest(`/api/notebooks/${encodeURIComponent(codigo)}`, {
+      method:'PATCH', body:JSON.stringify({carga})
+    });
+    await cargarEstadoAPI();
+    renderAll();
+    showToast(`Carga de ${codigo} actualizada a ${carga}%.`, 'success');
+  }catch(error){
+    input.value = input.dataset.currentCharge;
+    input.disabled = false;
+    if(button) button.disabled = false;
     showToast(error.message, 'warn');
   }
 }
@@ -2966,7 +3011,7 @@ function renderTardanzas(){
   }
 
   if(filteredHistory.length===0){
-    tbody.innerHTML = '<tr><td colspan="4"><div class="empty-state"><p>Todavía no hay entregas tardías registradas.</p></div></td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5"><div class="empty-state"><p>Todavía no hay entregas tardías registradas.</p></div></td></tr>';
   } else {
     tbody.innerHTML = filteredHistory.map(h=>`
       <tr>
@@ -2974,6 +3019,7 @@ function renderTardanzas(){
         <td>${escapeHtml(rolLabel[h.rol] || h.rol)}</td>
         <td class="mono">${escapeHtml(h.notebookId)}</td>
         <td>${escapeHtml(h.fecha)}</td>
+        <td>${escapeHtml(formatLateDuration(h.demora_segundos))}</td>
       </tr>`).join('');
   }
 }
