@@ -1120,6 +1120,34 @@ function logout(){
   else showToast('Sesión cerrada correctamente.', 'warn');
 }
 
+function openLogoutConfirmation(){
+  const modal = document.getElementById('logoutModal');
+  modal.dataset.confirmationStage = '1';
+  document.getElementById('logoutModalTitle').textContent = '¿Cerrar sesión?';
+  document.getElementById('logoutModalMessage').textContent =
+    'Vas a salir de tu cuenta de NetMO. Podés volver a ingresar cuando quieras con tu usuario institucional.';
+  openModal('logoutModal');
+}
+
+function cancelLogoutConfirmation(){
+  document.getElementById('logoutModal').dataset.confirmationStage = '1';
+  closeModal('logoutModal');
+}
+
+function confirmLogout(){
+  const modal = document.getElementById('logoutModal');
+  if(!modal.classList.contains('open')) return;
+  if(modal.dataset.confirmationStage !== '2'){
+    modal.dataset.confirmationStage = '2';
+    document.getElementById('logoutModalTitle').textContent = 'Confirmación final';
+    document.getElementById('logoutModalMessage').textContent =
+      'Para cerrar sesión en este dispositivo, seleccioná Cerrar sesión nuevamente.';
+    return;
+  }
+  closeModal('logoutModal');
+  logout();
+}
+
 function resetRoleIdentity(){
   delete document.documentElement.dataset.role;
   const pill = document.getElementById('sidebarRolePill');
