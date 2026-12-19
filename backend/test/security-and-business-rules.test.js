@@ -761,11 +761,11 @@ test('el historial de préstamos se ordena del más reciente al más antiguo', a
 test('el cambio de correo valida el dominio y actualiza el rol dentro de una transacción', async () => {
   const originalTransaction = db.transaction;
   const calls = [];
-  let target = { id: '18', rol: 'alumno', dni: '1234567', nombre: 'Ana' };
+  let target = { id: '18', rol: 'profesor', dni: '1234567', nombre: 'Ana', email: 'ana@bue.edu.ar' };
   db.transaction = async (callback) => callback({
     query: async (sql, params) => {
       calls.push({ sql, params });
-      if (sql.includes('SELECT id, rol FROM users')) return { rowCount: 1, rows: [target] };
+      if (sql.includes('SELECT id, rol, email FROM users')) return { rowCount: 1, rows: [target] };
       if (sql.includes('UPDATE users SET email =')) {
         target = { ...target, email: params[0], rol: params[1] };
         return { rowCount: 1, rows: [target] };
@@ -788,6 +788,21 @@ test('el cambio de correo valida el dominio y actualiza el rol dentro de una tra
       { email: 'ana@gmail.com' }, { id: '1', rol: 'admin' }, { dni: target.dni }
     );
     assert.equal(gmail.user.rol, 'profesor');
+    target = { id: '18', rol: 'alumno', dni: '1234567', nombre: 'Ana', email: 'ana@alu.bue.edu.ar' };
+    await assert.rejects(
+      apiService.updateUser(
+        { email: 'docente@bue.edu.ar' }, { id: '1', rol: 'admin' }, { dni: target.dni }
+      ),
+      (error) => error.status === 400 && /conservar.*dominio/i.test(error.message)
+    );
+    assert.equal(target.email, 'ana@alu.bue.edu.ar');
+    target = { id: '18', rol: 'admin', dni: '1234567', nombre: 'Ana', email: 'admin@bue.edu.ar' };
+    await assert.rejects(
+      apiService.updateUser(
+        { email: 'admin@alu.bue.edu.ar' }, { id: '1', rol: 'admin' }, { dni: target.dni }
+      ),
+      (error) => error.status === 400 && /alumno/i.test(error.message)
+    );
   } finally {
     db.transaction = originalTransaction;
   }
@@ -869,6 +884,12 @@ test('el cambio de rol protege auto-cambio, último admin y ascenso con contrase
       apiService.updateUserRole({ rol: 'admin' }, actor, { dni: target.dni }),
       (error) => error.status === 400 && /Confirmá tu contraseña/.test(error.message)
     );
+    target = { id: '2', dni: '2222222', nombre: 'Ana', email: 'ana@alu.bue.edu.ar', rol: 'alumno' };
+    await assert.rejects(
+      apiService.updateUserRole({ rol: 'admin', password: 'correcta' }, actor, { dni: target.dni }),
+      (error) => error.status === 400 && /solo puede ser alumno/i.test(error.message)
+    );
+    target = { id: '2', dni: '2222222', nombre: 'Ana', email: 'ana@example.test', rol: 'alumno' };
     passwordValid = false;
     await assert.rejects(
       apiService.updateUserRole({ rol: 'admin', password: 'incorrecta' }, actor, { dni: target.dni }),
@@ -1105,6 +1126,9 @@ test('las reservas individuales y por lote asignan solo el carro seleccionado', 
     const allocationCalls = calls.filter(call => call.sql.includes('SELECT n.id FROM notebooks n'));
     assert.ok(allocationCalls.every(call => call.params[0] === 2 && /n\.carro_id = \$1/.test(call.sql)));
     assert.ok(allocationCalls.every(call => /FOR UPDATE SKIP LOCKED/.test(call.sql)));
+    assert.ok(allocationCalls.every(call => /n\.battery_percent >= \$3/.test(call.sql)));
+    assert.ok(allocationCalls.every(call => /l\.retirada_at > now\(\) - make_interval\(hours => \$4::integer\)/.test(call.sql)));
+    assert.ok(allocationCalls.every(call => call.params[2] === 50 && call.params[3] === 2));
   } finally {
     db.query = originalQuery;
     db.transaction = originalTransaction;
@@ -1308,7 +1332,9 @@ test('admin puede mover una notebook a un carro existente y rechaza destinos inv
         return { rowCount: params[0] === 2 ? 1 : 0, rows: [{ id: 2, numero: 2 }] };
       }
       if (sql.includes('UPDATE notebooks SET')) {
-        return { rowCount: 1, rows: [{ id: 'NB-044', estado: 'disponible', ubicacion: 'Carro 2', carro_id: 2 }] };
+        return { rowCount: 1, rows: [{
+          id: 'NB-044', estado: 'disponible', ubicacion: 'Carro 2', carro_id: 2, carga: params[4] ?? null
+        }] };
       }
       return { rowCount: 1, rows: [] };
     }
@@ -1317,6 +1343,13 @@ test('admin puede mover una notebook a un carro existente y rechaza destinos inv
     const moved = await apiService.updateNotebook({ carro: 2 }, { id: 1, rol: 'admin' }, { code: 'NB-044' });
     assert.equal(moved.notebook.carro_id, 2);
     assert.match(calls.find(call=>call.sql.includes('UPDATE notebooks SET')).sql, /carro_id = CASE/);
+    const charged = await apiService.updateNotebook({ carga: 50 }, { id: 1, rol: 'admin' }, { code: 'NB-044' });
+    assert.equal(charged.notebook.carga, 50);
+    assert.match(calls.find(call=>call.sql.includes('UPDATE notebooks SET')).sql, /battery_percent = CASE/);
+    await assert.rejects(
+      apiService.updateNotebook({ carga: 101 }, { id: 1, rol: 'admin' }, { code: 'NB-044' }),
+      (error) => error.status === 400
+    );
     await assert.rejects(
       apiService.updateNotebook({ carro: 1000 }, { id: 1, rol: 'admin' }, { code: 'NB-044' }),
       (error) => error.status === 400
@@ -1451,7 +1484,7 @@ test('el cambio de estado de notebook separa el enum del parámetro comparado co
     const update = calls.find(({ sql }) => sql.includes('UPDATE notebooks SET'));
     assert.match(update.sql, /estado = CASE WHEN \$1::text IS NULL THEN estado ELSE \$1::notebook_status END/);
     assert.match(update.sql, /WHEN \$1::text = 'mantenimiento' THEN 'Taller'/);
-    assert.deepEqual(update.params, ['mantenimiento', null, 7, 1]);
+    assert.deepEqual(update.params, ['mantenimiento', null, 7, 1, null]);
   } finally {
     db.transaction = originalTransaction;
   }
@@ -1614,8 +1647,14 @@ test('la interfaz muestra selector reabrible, contador de texto, carro y curso e
   assert.ok(styles.includes('grid-template-columns:repeat(2,minmax(0,1fr))'));
   assert.ok(styles.includes('@media (max-width:760px){.inventory-forms{grid-template-columns:minmax(0,1fr);'));
   assert.match(styles, /\.inventory-table-scroll\{[^}]*overflow-x:auto/);
-  assert.match(styles, /@media \(max-width:899px\)\{[\s\S]*?\.sidebar\{position:relative/);
-  assert.match(styles, /\.main-content\{flex:1 1 0;min-width:0/);
+  assert.match(styles, /@media \(max-width:899px\)\{[\s\S]*?\.sidebar\{display:flex;flex-direction:column;align-items:stretch;position:relative/);
+  assert.match(styles, /\.main-content\{flex:1 1 auto;width:100%;min-width:0/);
+  assert.match(html, /id="logoutModalTitle"/);
+  assert.match(html, /id="logoutModalMessage"/);
+  assert.match(html, /onclick="cancelLogoutConfirmation\(\)">Cancelar/);
+  assert.match(html, /onclick="confirmLogout\(\)">Cerrar sesión/);
+  assert.doesNotMatch(html, /logoutConfirmationCheck/);
+  assert.match(app, /function confirmLogout\(\)[\s\S]*?confirmationStage !== '2'[\s\S]*?logout\(\)/);
   assert.match(app, /No se pudo registrar la devolución\. Revisá el estado del préstamo e intentá de nuevo/);
   assert.match(app, /horaPrevista/);
   assert.match(app, /validarHoraDevolucionReserva\(hora, horaDevolucion\)/);
@@ -1727,9 +1766,10 @@ test('la interfaz muestra selector reabrible, contador de texto, carro y curso e
   assert.match(app, /function resetRoleIdentity\(/);
   assert.match(app, /delete document\.documentElement\.dataset\.role/);
   assert.ok((app.match(/resetRoleIdentity\(\);/g) || []).length >= 2);
-  assert.match(styles, /\.sidebar\{[^}]*height:100dvh/);
-  assert.match(styles, /\.nav-menu\{[^}]*overflow-y:auto/);
-  assert.match(styles, /\.nav-menu\{[^}]*min-height:0/);
+  assert.match(styles, /\.sidebar\{[^}]*position:sticky;top:0/);
+  assert.match(styles, /\.nav-menu\{[^}]*overflow:visible/);
+  assert.match(styles, /@media \(max-width:899px\)\{[\s\S]*?\.nav-menu\{[^}]*overflow-x:auto;overflow-y:hidden/);
+  assert.match(styles, /\.sidebar-actions\{[^}]*display:flex/);
   assert.match(styles, /\.logout\{[^}]*flex-shrink:0/);
   assert.match(styles, /@media \(max-height:760px\)/);
   assert.match(styles, /@media \(max-height:600px\)/);
@@ -1969,6 +2009,12 @@ test('aprobar y entregar un lote asigna equipos dentro de la transacción y fall
     assert.equal(loanCount, 3);
     assert.equal(reservationState, 'retirada');
     assert.ok(statements.some((sql) => sql.includes('FOR UPDATE SKIP LOCKED LIMIT $1')));
+    const availableQuery = statements.find(sql => sql.includes('SELECT n.id, n.codigo FROM notebooks n'));
+    const staleAssignmentQuery = statements.find(sql => sql.includes('UPDATE reservation_notebooks rn SET active = FALSE'));
+    assert.match(availableQuery, /n\.battery_percent >= \$3/);
+    assert.match(availableQuery, /l\.retirada_at > now\(\) - make_interval\(hours => \$4::integer\)/);
+    assert.match(staleAssignmentQuery, /COALESCE\(n\.battery_percent, 0\) < \$3/);
+    assert.match(staleAssignmentQuery, /l\.retirada_at > now\(\) - make_interval\(hours => \$4::integer\)/);
   } finally {
     db.query = originalQuery;
     db.transaction = originalTransaction;
@@ -2765,4 +2811,47 @@ test('la migración 016 agrega estados de registro y el esquema/seed/documentaci
   assert.match(project, /registro público/i);
   assert.match(deploy, /aprobación|registro público/i);
   assert.match(readme, /registro|aprobación/i);
+});
+
+test('el historial completo de demoras incluye cuánto se excedió el vencimiento', async () => {
+  const originalQuery = db.query;
+  const calls = [];
+  const history = [{
+    nombre: 'Ana Pérez',
+    rol: 'alumno',
+    dni: '1234567',
+    notebook_id: 'NB-011',
+    fecha: new Date('2026-03-10T18:30:00Z'),
+    demora_segundos: 5400
+  }];
+  db.query = async (sql) => {
+    calls.push(sql);
+    if (sql.includes('UPDATE users SET baneado = FALSE')) return { rowCount: 0, rows: [] };
+    if (sql.includes('FROM user_late_return_summary')) return { rowCount: 0, rows: [] };
+    if (sql.includes('FROM late_returns lr')) return { rowCount: history.length, rows: history };
+    throw new Error(`Consulta no prevista en prueba de historial: ${sql}`);
+  };
+  try {
+    const result = await apiService.lateReturns({}, { id: 1, rol: 'admin' });
+    assert.deepEqual(result.history, history);
+    const historyQuery = calls.find(sql => sql.includes('FROM late_returns lr'));
+    assert.match(historyQuery, /lr\.returned_at - lr\.due_at/);
+    assert.match(historyQuery, /AS demora_segundos/);
+  } finally {
+    db.query = originalQuery;
+  }
+});
+
+test('la migración registra carga de batería y un índice para retiros recientes', () => {
+  const root = path.resolve(__dirname, '..', '..');
+  const migration = fs.readFileSync(path.join(root, 'database', 'migrations', '019-notebook-battery-tracking.sql'), 'utf8');
+  const schema = fs.readFileSync(path.join(root, 'database', 'schema.sql'), 'utf8');
+  const runner = fs.readFileSync(path.join(root, 'backend', 'scripts', 'db.js'), 'utf8');
+  const readme = fs.readFileSync(path.join(root, 'database', 'README.md'), 'utf8');
+  assert.match(schema, /battery_percent SMALLINT CHECK \(battery_percent BETWEEN 0 AND 100\)/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS battery_percent SMALLINT/);
+  assert.match(migration, /CHECK \(battery_percent BETWEEN 0 AND 100\)/);
+  assert.match(migration, /loans_notebook_retirada_at_idx/);
+  assert.match(runner, /'019-notebook-battery-tracking\.sql'/);
+  assert.match(readme, /al menos 50%.*últimas 2 horas/s);
 });

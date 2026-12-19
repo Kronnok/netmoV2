@@ -70,7 +70,7 @@ const NULLABLE_FIELDS = new Set([
   'users.registro_revisado_at',
   'users.registro_revisado_por',
   'carros.ubicacion_id',
-  'notebooks.carro_id', 'notebooks.prestado_a',
+  'notebooks.carro_id', 'notebooks.prestado_a', 'notebooks.battery_percent',
   'reservations.carro', 'reservations.curso', 'reservations.hora_devolucion',
   'loans.reservation_id', 'loans.curso', 'loans.devuelta_at',
   'loans.reminder_sent_at',
@@ -84,6 +84,7 @@ const TYPE_OVERRIDES = {
   'users.baneado': 'boolean',
   'user_preferences.email_notifications': 'boolean',
   'reservation_notebooks.active': 'boolean',
+  'notebooks.battery_percent': 'integer',
   'users.rol': 'enum',
   'notebooks.estado': 'enum',
   'reservations.tipo': 'enum',
@@ -190,7 +191,9 @@ function validateValue(table, key, value) {
       : type === 'timestamp' ? isTimestamp(value)
         : type === 'enum' ? ENUMS[`${table}.${key}`].includes(value)
           : typeof value === 'string';
-  if (!valid) throw new AppError(`Tipo o valor inválido en ${table}.${key}.`, 400);
+  const validBatteryPercent = table !== 'notebooks' || key !== 'battery_percent'
+    || (Number(value) >= 0 && Number(value) <= 100);
+  if (!valid || !validBatteryPercent) throw new AppError(`Tipo o valor inválido en ${table}.${key}.`, 400);
 }
 
 function assertUnique(rows, key, table) {

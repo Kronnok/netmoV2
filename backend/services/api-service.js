@@ -11,6 +11,7 @@ const {
   requiredText,
   personName,
   accountEmail,
+  emailType,
   roleFromEmail,
   validateEmailRole,
   accountPassword,
@@ -29,6 +30,8 @@ const {
 } = require('./automatic-block');
 
 const TICKET_AUTO_REPLY_MESSAGE = 'Recibimos tu reporte. El equipo de NetMO lo va a revisar y te responderá por este medio. Si querés, podés agregar más información en esta conversación.';
+const MIN_NOTEBOOK_CHARGE_PERCENT = 50;
+const NOTEBOOK_REUSE_COOLDOWN_HOURS = 2;
 
 async function notifyByEmail(userId, subject, html) {
   try {
@@ -237,21 +240,33 @@ async function assignReservationNotebooks(client, reservation) {
   await client.query(`UPDATE reservation_notebooks rn SET active = FALSE
     FROM notebooks n LEFT JOIN carros c ON c.id = n.carro_id
     WHERE rn.reservation_id = $1 AND rn.active AND n.id = rn.notebook_id
-      AND (n.estado <> 'disponible' OR ($2::text IS NOT NULL AND c.numero::text IS DISTINCT FROM $2))`,
-  [reservation.id, carroId]);
+      AND (n.estado <> 'disponible' OR ($2::text IS NOT NULL AND c.numero::text IS DISTINCT FROM $2)
+        OR COALESCE(n.battery_percent, 0) < $3
+        OR EXISTS (SELECT 1 FROM loans l WHERE l.notebook_id = n.id
+          AND l.retirada_at > now() - make_interval(hours => $4::integer)))`,
+  [reservation.id, carroId, MIN_NOTEBOOK_CHARGE_PERCENT, NOTEBOOK_REUSE_COOLDOWN_HOURS]);
   const assigned = await client.query(`SELECT n.id, n.codigo FROM reservation_notebooks rn
     JOIN notebooks n ON n.id = rn.notebook_id LEFT JOIN carros c ON c.id = n.carro_id
     WHERE rn.reservation_id = $1 AND rn.active
-      AND ($2::text IS NULL OR c.numero::text = $2) FOR UPDATE OF rn`,
-  [reservation.id, carroId]);
+      AND ($2::text IS NULL OR c.numero::text = $2)
+      AND n.battery_percent >= $3
+      AND NOT EXISTS (SELECT 1 FROM loans l WHERE l.notebook_id = n.id
+        AND l.retirada_at > now() - make_interval(hours => $4::integer))
+      FOR UPDATE OF rn`,
+  [reservation.id, carroId, MIN_NOTEBOOK_CHARGE_PERCENT, NOTEBOOK_REUSE_COOLDOWN_HOURS]);
   if (assigned.rowCount >= reservation.cantidad) return assigned.rows;
   const missing = reservation.cantidad - assigned.rowCount;
   const available = await client.query(`SELECT n.id, n.codigo FROM notebooks n
     LEFT JOIN carros c ON c.id = n.carro_id
     WHERE n.estado = 'disponible'
       AND ($2::text IS NULL OR c.numero::text = $2)
+      AND n.battery_percent >= $3
       AND NOT EXISTS (SELECT 1 FROM reservation_notebooks rn WHERE rn.notebook_id = n.id AND rn.active)
-    ORDER BY n.codigo FOR UPDATE SKIP LOCKED LIMIT $1`, [missing, carroId]);
+      AND NOT EXISTS (SELECT 1 FROM loans l WHERE l.notebook_id = n.id
+        AND l.retirada_at > now() - make_interval(hours => $4::integer))
+    ORDER BY (SELECT MAX(l.retirada_at) FROM loans l WHERE l.notebook_id = n.id) ASC NULLS FIRST,
+      n.codigo FOR UPDATE SKIP LOCKED LIMIT $1`,
+  [missing, carroId, MIN_NOTEBOOK_CHARGE_PERCENT, NOTEBOOK_REUSE_COOLDOWN_HOURS]);
   if (available.rowCount < missing) {
     throw new AppError('No hay suficientes notebooks disponibles para completar esta reserva', 409);
   }
@@ -571,7 +586,8 @@ const actions = {
       CASE WHEN n.estado = 'disponible'
         AND EXISTS (SELECT 1 FROM reservation_notebooks rn WHERE rn.notebook_id = n.id AND rn.active)
         THEN 'Reservada' ELSE n.ubicacion END AS ubicacion,
-      n.updated_at AS actualizada, u.nombre AS prestado_a, c.numero AS carro_id
+      n.updated_at AS actualizada, n.battery_percent AS carga,
+      u.nombre AS prestado_a, c.numero AS carro_id
       FROM notebooks n LEFT JOIN users u ON u.id = n.prestado_a
       LEFT JOIN carros c ON c.id = n.carro_id ORDER BY n.codigo`);
     return { notebooks: result.rows };
@@ -781,9 +797,13 @@ const actions = {
     requireAdmin(user, 'Solo admin puede cambiar estados');
     const hasState = Object.hasOwn(body, 'estado');
     const hasCarro = Object.hasOwn(body, 'carro');
-    if (!hasState && !hasCarro) throw new AppError('Indicá el estado o el carro de destino', 400);
+    const hasCharge = Object.hasOwn(body, 'carga');
+    if (!hasState && !hasCarro && !hasCharge) throw new AppError('Indicá el estado, el carro o la carga de destino', 400);
     if (hasState && !['disponible', 'mantenimiento'].includes(body.estado)) {
       throw new AppError('Estado de notebook inválido', 400);
+    }
+    if (hasCharge && (!Number.isInteger(body.carga) || body.carga < 0 || body.carga > 100)) {
+      throw new AppError('La carga debe ser un porcentaje entero entre 0 y 100', 400);
     }
     const carro = hasCarro ? carroNumber(body.carro, 'El carro de destino') : null;
     return db.transaction(async (client) => {
@@ -811,9 +831,10 @@ const actions = {
           WHEN $2::bigint IS NOT NULL AND estado = 'disponible' THEN 'Carro ' || $4::integer::text
           ELSE ubicacion END,
         prestado_a = CASE WHEN $1::text IS NULL THEN prestado_a ELSE NULL END,
+        battery_percent = CASE WHEN $5::smallint IS NULL THEN battery_percent ELSE $5::smallint END,
         updated_at = now()
-        WHERE id = $3 RETURNING codigo AS id, estado, ubicacion, carro_id`,
-      [hasState ? body.estado : null, carroId, current.rows[0].id, carroNumero]);
+        WHERE id = $3 RETURNING codigo AS id, estado, ubicacion, carro_id, battery_percent AS carga`,
+      [hasState ? body.estado : null, carroId, current.rows[0].id, carroNumero, hasCharge ? body.carga : null]);
       if (hasState && ['disponible', 'mantenimiento'].includes(body.estado)) {
         await client.query('UPDATE reservation_notebooks SET active = FALSE WHERE notebook_id = $1 AND active', [current.rows[0].id]);
       }
@@ -848,8 +869,13 @@ const actions = {
       }
       const available = await client.query(`SELECT n.id FROM notebooks n WHERE n.estado = 'disponible'
         AND n.carro_id = $1
+        AND n.battery_percent >= $3
         AND NOT EXISTS (SELECT 1 FROM reservation_notebooks rn WHERE rn.notebook_id = n.id AND rn.active)
-        ORDER BY n.codigo FOR UPDATE SKIP LOCKED LIMIT $2`, [selectedCarro.rows[0].id, reservation.cantidad]);
+        AND NOT EXISTS (SELECT 1 FROM loans l WHERE l.notebook_id = n.id
+          AND l.retirada_at > now() - make_interval(hours => $4::integer))
+        ORDER BY (SELECT MAX(l.retirada_at) FROM loans l WHERE l.notebook_id = n.id) ASC NULLS FIRST,
+          n.codigo FOR UPDATE SKIP LOCKED LIMIT $2`,
+      [selectedCarro.rows[0].id, reservation.cantidad, MIN_NOTEBOOK_CHARGE_PERCENT, NOTEBOOK_REUSE_COOLDOWN_HOURS]);
       if (available.rowCount < reservation.cantidad) {
         throw new AppError('No hay suficientes notebooks disponibles en el carro seleccionado', 409);
       }
@@ -1319,7 +1345,9 @@ const actions = {
       WHERE u.eliminado_at IS NULL AND u.estado_registro = 'aprobado'
       ORDER BY summary.tardanzas DESC, summary.nombre`);
     const history = await db.query(`SELECT u.nombre, u.rol, u.dni, n.codigo AS notebook_id,
-      lr.returned_at AS fecha FROM late_returns lr JOIN users u ON u.id = lr.user_id
+      lr.returned_at AS fecha,
+      EXTRACT(EPOCH FROM (lr.returned_at - lr.due_at))::bigint AS demora_segundos
+      FROM late_returns lr JOIN users u ON u.id = lr.user_id
       JOIN notebooks n ON n.id = lr.notebook_id ORDER BY lr.returned_at DESC`);
     return { users: users.rows, history: history.rows };
   },
@@ -1329,11 +1357,18 @@ const actions = {
       const email = accountEmail(body.email);
       try {
         return await db.transaction(async (client) => {
-          const current = await client.query('SELECT id, rol FROM users WHERE dni = $1 AND eliminado_at IS NULL FOR UPDATE', [dni]);
+          const current = await client.query('SELECT id, rol, email FROM users WHERE dni = $1 AND eliminado_at IS NULL FOR UPDATE', [dni]);
           if (!current.rowCount) throw new AppError('Usuario no encontrado o no modificable', 404);
+          const emailRole = roleFromEmail(email);
+          if (current.rows[0].rol === 'admin' && emailType(email) === 'alumno') {
+            throw new AppError('Una cuenta con @alu.bue.edu.ar solo puede tener rol alumno', 400);
+          }
+          if (emailType(current.rows[0].email) === 'alumno' && emailType(email) !== 'alumno') {
+            throw new AppError('Una cuenta registrada con @alu.bue.edu.ar debe conservar ese dominio', 400);
+          }
           const nextRole = current.rows[0].rol === 'admin'
             ? 'admin'
-            : (roleFromEmail(email) || current.rows[0].rol);
+            : (emailRole || current.rows[0].rol);
           const updated = await client.query(`UPDATE users SET email = $1, rol = $2
             WHERE id = $3 RETURNING dni, nombre, email, rol`, [email, nextRole, current.rows[0].id]);
           return { user: updated.rows[0] };
@@ -1393,7 +1428,9 @@ const actions = {
       if (!current.rowCount) throw new AppError('Usuario no encontrado', 404);
       const target = current.rows[0];
       if (String(target.id) === String(user.id)) throw new AppError('No podés cambiar tu propio rol', 403);
-      if (body.rol !== 'admin') validateEmailRole(target.email, body.rol);
+      if (body.rol !== 'admin' || emailType(target.email) === 'alumno') {
+        validateEmailRole(target.email, body.rol);
+      }
       if (target.rol === body.rol) return { user: target };
       if (body.rol === 'admin' && target.rol !== 'admin') {
         if (typeof body.password !== 'string' || !body.password) {

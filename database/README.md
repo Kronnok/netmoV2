@@ -34,6 +34,11 @@ La migración conserva las relaciones existentes al cambiar esas claves. La
 restauración de backups JSON también convierte las referencias antiguas por
 número/slug a las nuevas relaciones por ID.
 
+La migración 019 agrega la carga de batería manual de cada notebook. Las
+notebooks existentes quedan sin carga registrada hasta que el personal la
+ingrese en el inventario; solo se asignan las que tienen al menos 50% y no
+fueron retiradas durante las últimas 2 horas.
+
 El envío automático de recordatorios de devolución aún no está implementado.
 `loans.reminder_sent_at` no se actualiza mientras ese flujo no esté disponible;
 esto no afecta la recuperación de contraseñas ni las notificaciones existentes.

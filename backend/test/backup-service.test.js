@@ -33,7 +33,7 @@ function createValidBackup() {
     'id', 'dni', 'nombre', 'email', 'rol', 'password_hash', 'baneado', 'baneado_hasta', 'eliminado_at',
     'estado_registro', 'registro_revisado_at', 'registro_revisado_por',
     'created_at', 'user_id', 'email_notifications', 'return_reminder_minutes', 'updated_at', 'slug', 'nombre',
-    'numero', 'ubicacion_id', 'codigo', 'estado', 'ubicacion', 'carro_id', 'prestado_a', 'owner_id', 'tipo',
+    'numero', 'ubicacion_id', 'codigo', 'estado', 'ubicacion', 'carro_id', 'prestado_a', 'battery_percent', 'owner_id', 'tipo',
     'carro', 'curso', 'cantidad', 'retiro_at', 'motivo', 'reservation_id', 'notebook_id',
     'active', 'vence_at', 'retirada_at', 'devuelta_at', 'reminder_sent_at', 'loan_id', 'ticket_id', 'author_id', 'mensaje', 'solicitado_at', 'hora_devolucion',
     'hora_prevista', 'confirmado_at', 'confirmado_por', 'descripcion', 'resolved_at', 'resolved_by',
@@ -92,6 +92,27 @@ test('valida filas, enum y al menos un admin', () => {
   assert.throws(() => backupService.validateRows(backup, backup.available, backup.columns), /Tipo o valor inválido/);
   backup.data.users[0].rol = 'alumno';
   assert.throws(() => backupService.validateRows(backup, backup.available, backup.columns), /al menos un administrador/);
+});
+
+test('el backup admite carga de notebook sin registrar y valida el rango del porcentaje', () => {
+  const backup = createValidBackup();
+  backup.data.notebooks = [{
+    id: '10',
+    codigo: 'NB-010',
+    estado: 'disponible',
+    ubicacion: 'Carro 1',
+    battery_percent: 50
+  }];
+  assert.doesNotThrow(() => backupService.validateRows(backup, backup.available, backup.columns));
+  backup.data.notebooks[0].battery_percent = null;
+  assert.doesNotThrow(() => backupService.validateRows(backup, backup.available, backup.columns));
+  for (const batteryPercent of [-1, 101, 50.5]) {
+    backup.data.notebooks[0].battery_percent = batteryPercent;
+    assert.throws(
+      () => backupService.validateRows(backup, backup.available, backup.columns),
+      /Tipo o valor inválido en notebooks\.battery_percent/
+    );
+  }
 });
 
 test('el backup admite hora prevista nula en devoluciones históricas', () => {
