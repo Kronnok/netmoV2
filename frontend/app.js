@@ -1192,16 +1192,16 @@ function renderRoleHomeBanner(){
   const nombre = currentUser ? currentUser.nombre.split(' ')[0] : '';
   const config = {
     alumno: {
-      icon: '🎒',
+      icon: '<svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0v10H5z"/><path d="M9 10V8a3 3 0 0 1 6 0v2m-10 4h14m-9 0v2h4v-2"/></svg>',
       eyebrow: 'Espacio del alumno',
-      title: `Hola${nombre ? ', '+escapeHtml(nombre) : ''}. Este es tu espacio`,
+      title: 'Tu espacio de estudio',
       text: 'Reservá tu notebook indicando tu curso, seguí tus préstamos y reportá fallas.',
       actions: `
         <button class="btn btn-primary" onclick="switchView('reservas')">Reservar notebook</button>
         <button class="btn" onclick="switchView('prestamos')">Ver mis préstamos</button>`
     },
     profesor: {
-      icon: '📚',
+      icon: '<svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5zM4 5h.5A2.5 2.5 0 0 1 7 7.5v13A2.5 2.5 0 0 0 4.5 18H4z"/><path d="M10 8h6m-6 4h6"/></svg>',
       eyebrow: 'Panel docente',
       title: `Panel docente${nombre ? ' · '+escapeHtml(nombre) : ''}`,
       text: 'Gestioná reservas individuales y lotes para tus cursos, y revisá la actividad de tus equipos.',
@@ -1210,7 +1210,7 @@ function renderRoleHomeBanner(){
         <button class="btn" onclick="switchView('reservas')">Nueva reserva</button>`
     },
     admin: {
-      icon: '🛠️',
+      icon: '<svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>',
       eyebrow: 'Administración',
       title: 'Centro de control',
       text: 'Controlá inventario, usuarios, entregas, devoluciones y copias de seguridad del sistema.',
