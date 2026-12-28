@@ -2,7 +2,7 @@
 
 Sistema web para gestionar el **inventario de notebooks** de una institución educativa: consulta de disponibilidad, reservas (individuales y por lote), préstamos y devoluciones, reporte de fallas con seguimiento por tickets y control de demoras con bloqueos automáticos.
 
-🌐 **publicada:** https://netmo.martin-cosmelli-galvan.workers.dev/
+🌐 **demo publicada:** https://kronnok.github.io/netmoV2/frontend/demo/index.html
 
 ## Características
 
