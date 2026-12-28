@@ -75,6 +75,10 @@ npm run dev                 # API + frontend en http://localhost:3000
 
 En desarrollo, si `JWT_SECRET` está vacío se genera uno temporal; en producción es obligatorio. El frontend toma la URL de la API desde `frontend/config.js` (`localhost:3000` en local, la API de Render en producción).
 
+## Vista de demostración
+
+La demo pública e interactiva está disponible en [`frontend/demo/`](./frontend/demo/) y, en el sitio publicado, en https://netmo.martin-cosmelli-galvan.workers.dev/demo/index.html. Simula las pantallas de alumno, profesor y administración con datos ficticios en memoria; no carga `app.js` ni `config.js`, ni consulta o modifica la API o la base de datos.
+
 ## Variables de entorno
 
 | Variable | Descripción |

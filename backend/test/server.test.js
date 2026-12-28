@@ -89,6 +89,16 @@ test('sirve frontend en desarrollo, valida JSON y responde CORS', async (context
   assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(page.headers.get('x-frame-options'), 'DENY');
   assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
+  const demo = await fetch(`${baseUrl}/demo/index.html`);
+  assert.equal(demo.status, 200);
+  const demoHtml = await demo.text();
+  assert.match(demoHtml, /Demo interactiva/);
+  assert.match(demoHtml, /<script src="demo\.js"><\/script>/);
+  assert.doesNotMatch(demoHtml, /config\.js|app\.js|\/api\/|\/health|https?:\/\//i);
+  const demoScript = await fetch(`${baseUrl}/demo/demo.js`);
+  assert.equal(demoScript.status, 200);
+  assert.doesNotMatch(await demoScript.text(), /\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|indexedDB|\/api\/|\/health/i);
+  assert.equal((await fetch(`${baseUrl}/demo/demo.css`)).status, 200);
   assert.equal((await fetch(`${baseUrl}/app.js`)).status, 200);
   assert.equal((await fetch(`${baseUrl}/styles.css`)).status, 200);
 

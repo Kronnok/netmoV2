@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es" data-role="alumno">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Explorá NetMO con una simulación interactiva y datos ficticios.">
+  <title>NetMO · Demo interactiva</title>
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="demo.css">
+</head>
+<body>
+  <a class="demo-skip-link" href="#demoContent">Saltar al contenido</a>
+  <div class="demo-shell">
+    <aside class="demo-sidebar" aria-label="Navegación de la demostración">
+      <a class="demo-brand" href="#inicio" data-view="inicio" aria-label="NetMO, inicio de la demostración">
+        <span class="demo-logo" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+            <path d="M8 21h8M12 17v4"></path>
+          </svg>
+        </span>
+        <span><strong>NetMO</strong><small>Gestión de notebooks</small></span>
+      </a>
+      <span class="demo-mode-label">MODO DEMO</span>
+      <label class="demo-role-label" for="demoRole">Explorar como</label>
+      <select id="demoRole" class="demo-role-select">
+        <option value="alumno">Alumno</option>
+        <option value="profesor">Profesor</option>
+        <option value="admin">Administración</option>
+      </select>
+      <nav id="demoNav" class="demo-nav" aria-label="Secciones"></nav>
+      <div class="demo-sidebar-note">
+        <strong>Entorno aislado</strong>
+        <p>Ejemplos ficticios. Los cambios se mantienen solo hasta recargar esta página.</p>
+      </div>
+    </aside>
+
+    <div class="demo-main">
+      <header class="demo-topbar">
+        <div>
+          <span class="demo-topbar-title">Simulación interactiva</span>
+          <span class="demo-topbar-separator" aria-hidden="true">·</span>
+          <span>Sin conexión a datos reales</span>
+        </div>
+        <div class="demo-topbar-actions">
+          <span class="demo-readonly"><span aria-hidden="true"></span> Solo navegador</span>
+          <button type="button" class="btn btn-sm demo-theme-toggle" data-action="toggle-theme">Cambiar tema</button>
+          <button type="button" class="btn btn-sm" data-action="reset-demo">Reiniciar demo</button>
+        </div>
+      </header>
+
+      <main id="demoContent" class="demo-content" tabindex="-1">
+        <header class="demo-page-heading">
+          <div>
+            <p class="demo-eyebrow">Entorno de demostración · datos ficticios</p>
+            <h1 id="demoPageTitle">Resumen</h1>
+            <p id="demoPageSubtitle"></p>
+          </div>
+          <span id="demoRoleBadge" class="demo-role-badge"></span>
+        </header>
+        <div id="demoNotice" class="demo-notice" role="status" aria-live="polite" hidden></div>
+        <div id="demoView"></div>
+        <footer class="demo-footer">
+          <span>NetMO · Gestión de notebooks</span>
+          <span>Simulación local · Sin API ni base de datos</span>
+        </footer>
+      </main>
+    </div>
+  </div>
+  <script src="demo.js"></script>
+</body>
+</html>
