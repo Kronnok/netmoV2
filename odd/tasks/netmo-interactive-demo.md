@@ -15,7 +15,7 @@ Forecast: about 1,000 authored changed lines across the standalone demo, regress
 - Checks: server test confirms nested demo files are served and its script is independent of main API/config and network clients; browser exercise navigation and representative student, professor, and admin actions, and verify no page-level horizontal overflow at 320, 390, 768, 1024, and 1440 px.
 
 ## Tasks
-- T1 — Implement role-aware interactive browser-only simulation and focused checks; linked S1; route inline; status partial (backup download not independently verified); commit pending.
+- T1 — Implement role-aware interactive browser-only simulation and focused checks; linked S1; route inline; status partial (backup download not independently verified); commit `fa38c0b`.
 
 ## Log
 - L1: "puedes hacer la pagina demo mas completa para que abarque todas las funciones que tiene la pagina?"
